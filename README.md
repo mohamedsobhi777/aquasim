@@ -1,141 +1,57 @@
 # AquaSim
 
-Browser-based underwater simulator for generating labelled camera datasets for
-underwater robot perception (COMP5411 Group 18). Vite + TypeScript + three.js.
+Pilot an underwater robot along a pipeline or through a coral reef. At any point you can save what its camera sees, how far away each surface is, and which object occupies each pixel. Replay the same dive with murkier water or different lighting to see which details disappear.
 
-```bash
-npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (vitest)
-npm run typecheck
+[![A fan coral and a brain coral on the seabed, viewed from the robot camera](docs/media/reef.jpg)](docs/media/aquasim-demo.mp4)
+
+[Watch the 90-second dive (MP4)](docs/media/aquasim-demo.mp4). The recording starts at a bolted pipe joint, circles the subsea installation, then heads to the reef and looks up through the waves.
+
+## Run it locally
+
+Use Node.js 22.12 or later in the 22.x series and a browser with WebGL 2 support. From the folder containing `package.json`, run:
+
+```sh
+npm ci
+npm run dev
 ```
 
-## Scenarios
+Open the local address printed by Vite. You’ll start at the well template in **Subsea production installation**. Fly with **WASD**, descend with **Q**, ascend with **E**, and drag to look around. Hold **Shift** to move faster. Press **V** to see the robot from outside.
 
-AquaSim opens at the well template in **Subsea production installation**. Its six inspection paths cover the jacket, riser, template, pipeline, umbilical and valve approach. Select **Pipe flange inspection** for the 22 m pipeline and ten-second flange inspection. **Coral reef monitoring** includes Linh’s branching, brain, fan and plate corals. Select **fan-coral-orbit** or **plate-coral-orbit** under Inspection paths for a close view. Both growth forms have distinct class and instance labels in dataset captures. All three scenes support capture and evaluation.
+## Try a dive
 
-The installation, external ROV view, capture and evaluation code were restored from the earlier AI-assisted prototype at `d03d529`. The flange scene and its integration were implemented with Codex assistance.
+- **Inspect a joint.** Under **Scene → scenario**, choose **Pipe flange inspection**, then **Play pipe inspection**. The ten-second approach ends beside the flange. Switch the lamps off and on to see what they reveal around the bolts.
+- **Survey the reef.** Choose **Coral reef monitoring**. Under **Inspection paths**, select `fan-coral-orbit` and click **replay**. Watch the branch tips as you change **Suspended particles → current (m/s)**. Changing the scene seed gives you a different arrangement of colonies.
+- **Explore the installation.** Return to **Subsea production installation** and replay `template-orbit` to circle the equipment. The `valve-approach` path takes the robot close enough to the seabed to stir up sediment.
 
-## Controls
+## What a capture contains
 
-WASD move · Q/E down/up · arrow keys or mouse drag to look · Shift boost.
-**V** (or View → camera) switches between the robot's camera and a world
-camera that orbits and follows the robot (drag to orbit, wheel to zoom).
-Captures always use the robot's camera, with the robot model hidden.
-The panel on the right controls water, lamps, particles, view mode, replay of
-inspection paths and dataset capture. `window.aquasim` exposes the app in the
-console.
+These three images come from one pose near the end of the pipe inspection. The flange is orange in the label preview. In the depth preview, the pipe gets darker as it recedes from the camera.
 
-## Layout
+| Robot camera                                                                         | Depth preview                                                                         | Object-label preview                                                                                |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| ![Headlights illuminating a bolted joint on the pipeline](docs/media/flange-rgb.png) | ![The near pipe is bright and the far end fades to grey](docs/media/flange-depth.png) | ![An orange flange joins two blue pipe sections above brown supports](docs/media/flange-labels.png) |
 
-```
-src/
-  app.ts                  runtime: renderer, loop, playback, capture orchestration
-  core/                   shared simulator core (both scenarios)
-    waterModel.ts         pure image-formation parameters (Akkaynak & Treibitz 2018)
-    water.ts              shader patch: attenuation, veiling light, lamp backscatter
-    rov.ts                camera robot (camera + 2 shadowed lamps) and piloting
-    rovModel.ts           vehicle geometry shown in the world view
-    particles.ts          suspended particles, drift and robot wake are functions of sim time
-    robotTrack.ts         robot path sampled on a fixed time grid (drives wake and sediment)
-    sediment.ts           silt kicked up by the thrusters when flying low (visual only)
-    lod.ts                instanced level of detail with stable instance ids
-    terrainLod.ts         chunked seabed with error-driven level of detail
-    labelPasses.ts        depth / semantic+instance passes, shared vertex deformation
-    capture.ts            off-screen RGB + depth + mask capture at fixed resolution
-    dataset.ts            dataset layout, zip / folder sinks
-    trajectory.ts         poses, interpolation, look-at paths
-    sceneModule.ts        the interface every scenario implements
-  scenes/
-    registry.ts           scenario list
-    infrastructure/       inspection scenario: seabed, pipeline + riser, jacket,
-                          subsea template (trees, manifold), PLET + jumper,
-                          umbilical + J-tube, mattresses, rocks and debris
-  eval/                   effect-by-effect evaluation (variants, metrics, runner)
-  ui/                     lil-gui panel, HUD and evaluation table
-tests/                    vitest unit tests
-```
+Under **Dataset capture**, choose **capture current view** for a single frame or **capture selected path** for a sequence. Set the resolution and frame count in the same panel. Both use the robot camera, even while you’re watching from outside. The browser saves the dataset to a folder or downloads a ZIP.
 
-## Effects
+| File                  | How to read it                                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `rgb/000000.png`      | The tone-mapped sRGB camera image.                                                                                         |
+| `depth/000000.npy`    | A float32 array of shape `[height, width]`. Values are metres along the camera’s optical axis. Zero means open water.      |
+| `semantic/000000.png` | Read the raw RGB bytes. The red byte is the class ID. Decode the instance ID as `256 * G + B`. Zero is reserved for water. |
+| `meta/000000.json`    | Simulation time, camera intrinsics, and camera-to-world transforms in OpenGL and OpenCV conventions.                       |
+| `preview/`            | Depth and label images you can inspect by eye, like the examples above.                                                    |
+| `dataset.json`        | Scene seed, trajectory, settings, class names and instance IDs for the whole capture.                                      |
 
-- **Shadows inside the beams**: the lamp in-scatter march samples each lamp's
-  shadow map, so structures cast dark shafts through the lit water.
-- **Fan coral sway**: fan bases stay anchored while the tips flex with the current. Use *Suspended particles → current (m/s)* to vary the flow or set it to zero. Replay *fan-coral-orbit* for a close view. RGB, depth, labels and headlight shadows follow the same deformation.
-- **Wave surface**: replay *surface-look-up* in any scene for an ascending view of the moving sky window. Toggle it under *Water → wave surface*. The surface appears in RGB only, so open water keeps zero depth and IDs.
-- **Seabed caustics**: moving bands of sunlight cross the sand. Switch *Water → seabed caustics* on or off in any scene. The pattern follows simulation time and fades with depth and turbidity.
-- **Robot wake**: particles near the recent robot path are pushed along and
-  aside by its motion.
-- **Kicked-up sediment**: below about 1.8 m altitude the thrusters lift silt
-  puffs that drift with the current and settle over ~25 s. They hide
-  structure in RGB only; depth and masks still see through them. The
-  `valve-approach` path flies low near the PLET to show this.
-- **Level of detail**: rocks switch between three meshes by projected size
-  and the seabed is chunked with error-bounded levels. Instance ids are the
-  same at every level, so masks do not change when a level switches.
+Depth and labels describe opaque geometry. A cloud of silt can hide a pipe in the colour image while the depth and mask still record the pipe behind it. The water colours and scattering coefficients are tuned for appearance.
 
-Wake and sediment are pure functions of the robot track and sim time, so
-trajectory captures stay deterministic.
+## Development
 
-## Evaluation
+Run `npm test` for the test suite and `npm run build` to type-check and build the production app in `dist/`. To measure rendering cost, choose a path and select **Evaluation → evaluate effects on path**. The simulator renders the same poses with individual effects switched off and exports frame times, geometry counts, image differences, and label checks as CSV and JSON.
 
-Panel → Evaluation → _evaluate effects on path_ replays the selected path at
-evenly spaced poses with time frozen, once per configuration: all effects on,
-each effect switched off in turn, no LOD, and plain rendering. Per
-configuration it records:
+The three scenes live in [src/scenes](src/scenes). Each supplies its geometry, labels, and camera paths through [SceneModule](src/core/sceneModule.ts). The [water shader](src/core/water.ts), [capture passes](src/core/capture.ts), and [dataset writer](src/core/dataset.ts) are shared. To add a scene, register its module in the [scene registry](src/scenes/registry.ts). If its vertices move, give the colour and label passes the same deformation so their silhouettes line up.
 
-- GPU-synced RGB frame time (median and p95) and the time saved against all
-  effects;
-- triangles and draw calls (shadow passes included);
-- image change against all effects (changed pixels, PSNR) and RMS contrast;
-- label checks: mask pixels identical to the reference, and the worst frame's
-  agreement between depth and mask coverage.
+## Credits
 
-The results appear as a table and download as `evaluation.json` and
-`evaluation.csv` in one zip. The resolution is the capture resolution.
-Variants are interleaved per pose so GPU clock changes affect all of them
-alike. Timings vary by about ±1 ms between runs, so compare large
-differences only, or raise _timed renders / pose_.
+AquaSim was built for HKUST COMP5411 by **MORSI, Mohamed Sobhy** and **Ngoc Linh Ta**. Linh developed the four coral generators. Mohamed led the shared simulator, inspection scenes, and reef integration. Claude and Codex assisted with implementation and tests. The installation, external robot view, capture, and evaluation code came from the earlier AI-assisted prototype at `d03d529`. The flange scene was implemented with Codex assistance.
 
-## Code style
-
-`npm run format` (Prettier, `.prettierrc.json`) before committing; `npm run format:check` verifies it.
-camelCase for functions and variables, PascalCase for types and classes, UPPER_SNAKE_CASE for module constants.
-No debug `console.log`; report problems through `app.onStatus` or thrown errors. Third-party code lives unchanged in
-`src/vendor/`. Run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so blame skips the formatting commit.
-
-## Adding a scenario
-
-Implement `SceneModule` (`src/core/sceneModule.ts`) and add it to
-`src/scenes/registry.ts`. The core supplies the camera, lamps, water,
-particles, playback and capture; a scenario supplies:
-
-- `root` geometry, with every labelled mesh tagged via `tagSemantic(mesh, classId)`
-  and visual-only objects marked with `excludeFromLabels(object)`;
-- `classes` (ids 1-255; 0 is water);
-- default `water` settings, `surfaceHeight`, `groundHeight(x, z)` and a `spawn` pose;
-- seeded `trajectories` for repeatable capture;
-- optional `update(time, dt)` driven by simulation time only.
-
-Materials must go through `patchUnderwater(material)` to get the water model.
-If a material deforms vertices (e.g. coral sway), pass the same
-`VertexDeformation` to `patchUnderwater(material, deformation)` and to
-`setVertexDeformation(mesh, deformation)`; depth and masks then follow the
-deformed geometry. See the hanging rope in
-`scenes/infrastructure/debris.ts`.
-
-## Dataset format
-
-A capture writes one folder (Chromium folder picker) or a `.zip`:
-
-| Path                  | Content                                                              |
-| --------------------- | -------------------------------------------------------------------- |
-| `rgb/NNNNNN.png`      | sRGB, tone mapped, as displayed                                      |
-| `depth/NNNNNN.npy`    | float32 `[H, W]`, planar z-depth in metres; 0 = open water           |
-| `semantic/NNNNNN.png` | R = class id, G·256 + B = instance id; 0 = water                     |
-| `meta/NNNNNN.json`    | sim time, OpenCV intrinsics, camera-to-world (GL and OpenCV frames)  |
-| `preview/*.png`       | colourised depth and masks for inspection                            |
-| `dataset.json`        | classes, instance table, seed, trajectory, all settings, conventions |
-
-Labels cover opaque scene surfaces only; water and suspended particles are
-excluded. Depth is a rendered geometric quantity, not a simulated sensor.
-The RGB shader is a plausible approximation, not a calibrated optical model.
+The renderer uses Three.js and WebGL. The water shader draws on Akkaynak and Treibitz’s _A Revised Underwater Image Formation Model_ (CVPR 2018). FastNoiseLite supplies procedural noise. [Paper](https://openaccess.thecvf.com/content_cvpr_2018/html/Akkaynak_A_Revised_Underwater_CVPR_2018_paper.html) · [Vendored noise library](src/vendor/fastnoise-lite/README.md)
