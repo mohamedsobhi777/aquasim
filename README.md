@@ -1,10 +1,14 @@
 # AquaSim
 
+![AquaSim at the subsea wellheads with scene, water, lamp, and dataset capture settings expanded in the right sidebar](docs/media/simulator-configuration.png)
+
 Pilot an underwater robot along a pipeline or through a coral reef. At any point you can save what its camera sees, how far away each surface is, and which object occupies each pixel. Replay the same dive with murkier water or different lighting to see which details disappear.
 
-[![Subsea wellheads seen from the robot, with the telemetry HUD at lower left and the scene, water, inspection path and capture controls on the right](docs/media/subsea-installation.jpg)](docs/media/aquasim-demo.mp4)
+## Demo
 
-[Watch the 90-second dive (MP4)](docs/media/aquasim-demo.mp4). The recording starts at a bolted pipe joint, circles the subsea installation, then heads to the reef and looks up through the waves.
+![Nine-second excerpt of the robot approaching a pipe flange, circling the subsea installation, and passing fan coral](docs/media/dive-preview.gif)
+
+[Watch the full 90-second dive (MP4)](docs/media/aquasim-demo.mp4).
 
 ## Run it locally
 
